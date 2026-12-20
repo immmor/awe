@@ -15,6 +15,9 @@ jobs:
   build:
     name: Build ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
+    outputs:
+      version_name: ${{ steps.version.outputs.name }}
+      version_number: ${{ steps.version.outputs.number }}
     strategy:
       fail-fast: false
       matrix:
@@ -93,3 +96,33 @@ jobs:
           name: awe-${{ steps.version.outputs.name }}-${{ steps.version.outputs.number }}-${{ matrix.target }}
           path: ${{ matrix.artifact }}
           if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - name: Package assets
+        shell: bash
+        run: |
+          cd dist
+          for d in awe-*/; do
+            [ -d "$d" ] || continue
+            zip -rq "${d%/}.zip" "$d"
+          done
+          ls -1 *.zip
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.build.outputs.version_name }}-${{ github.run_number }}
+          name: awe ${{ needs.build.outputs.version_name }} (build ${{ github.run_number }})
+          files: dist/*.zip
+          generate_release_notes: true
