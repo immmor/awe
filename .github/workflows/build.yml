@@ -64,18 +64,32 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          # 固定为本地 FVM 版本，与 pubspec.lock 一致。
+          # 新版 stable 要求 Gradle 9.3.1，与项目的 Gradle 8.14 不匹配。
+          flutter-version: '3.41.7'
           cache: true
 
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Read version from pubspec.yaml
+        id: version
+        shell: bash
+        run: |
+          VERSION=$(grep '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//' | tr -d "\"'")
+          echo "name=${VERSION%+*}" >> "$GITHUB_OUTPUT"
+          echo "number=${VERSION##*+}" >> "$GITHUB_OUTPUT"
+
       - name: Build
-        run: ${{ matrix.command }}
+        shell: bash
+        env:
+          BUILD_NAME: ${{ steps.version.outputs.name }}
+          BUILD_NUMBER: ${{ steps.version.outputs.number }}
+        run: ${{ matrix.command }} --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: awe-${{ matrix.target }}
+          name: awe-${{ steps.version.outputs.name }}-${{ steps.version.outputs.number }}-${{ matrix.target }}
           path: ${{ matrix.artifact }}
           if-no-files-found: error
